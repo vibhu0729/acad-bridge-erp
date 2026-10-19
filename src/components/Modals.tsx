@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Send, Upload, X, FileText, Star, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Send, Upload, X, FileText, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { categoryLabels, DocumentRow, formatBytes } from '@/lib/types';
 
