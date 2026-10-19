@@ -1,22 +1,24 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
-  Activity, BookOpen, ChevronDown, GraduationCap, LayoutDashboard,
-  LogOut, Menu, Search, Send, FolderOpen, Settings, ShieldCheck,
+  Activity, BookOpen, ChevronDown, FileText, GraduationCap, LayoutDashboard,
+  LogOut, Menu, MessageCircle, Search, Send, FolderOpen, Settings, ShieldCheck,
   Users, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
-  AppView, DocumentRow, friendlyError, Profile, RequestRow, Role, roleLabels,
+  AppView, DocumentRow, FileRequestRow, friendlyError, PblGroup, Profile, RequestRow, Role, roleLabels,
 } from '@/lib/types';
-import { UploadModal, RequestModal } from '@/components/Modals';
+import { UploadModal, RequestModal, CreateGroupModal, FileRequestModal } from '@/components/Modals';
 import {
-  ActivityView, Dashboard, Documents, People, Requests, UsersView,
+  ActivityView, Dashboard, Documents, FileRequests, Pbl, People, Requests, UsersView,
 } from '@/components/Views';
 
 const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'documents', label: 'Academic files', icon: FolderOpen },
   { id: 'requests', label: 'Requests', icon: Send },
+  { id: 'filerequests', label: 'File requests', icon: FileText },
+  { id: 'pbl', label: 'PBL interaction', icon: MessageCircle },
   { id: 'people', label: 'People', icon: Users },
 ];
 
@@ -25,6 +27,8 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
+  const [fileRequests, setFileRequests] = useState<FileRequestRow[]>([]);
+  const [pblGroups, setPblGroups] = useState<PblGroup[]>([]);
   const [people, setPeople] = useState<Profile[]>([]);
   const [users, setUsers] = useState<Profile[]>([]);
   const [view, setView] = useState<AppView>('dashboard');
@@ -32,6 +36,8 @@ function App() {
   const [error, setError] = useState('');
   const [showUpload, setShowUpload] = useState(false);
   const [showRequest, setShowRequest] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showFileRequest, setShowFileRequest] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
 
   useEffect(() => {
@@ -41,7 +47,7 @@ function App() {
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession ? { user: nextSession.user } : null);
-      if (!nextSession) { setProfile(null); setDocuments([]); setRequests([]); setPeople([]); setUsers([]); }
+      if (!nextSession) { setProfile(null); setDocuments([]); setRequests([]); setFileRequests([]); setPblGroups([]); setPeople([]); setUsers([]); }
     });
     return () => { mounted = false; listener.subscription.unsubscribe(); };
   }, []);
@@ -57,14 +63,18 @@ function App() {
     if (profileResult.error || !profileResult.data) { setError(friendlyError()); setLoading(false); return; }
     const nextProfile = { ...profileResult.data, email: userEmail } as Profile;
     setProfile(nextProfile);
-    const [docsResult, requestsResult, peopleResult] = await Promise.all([
+    const [docsResult, requestsResult, fileReqResult, pblResult, peopleResult] = await Promise.all([
       supabase.from('documents').select('*').order('updated_at', { ascending: false }),
       supabase.from('document_requests').select('*').order('created_at', { ascending: false }),
+      supabase.from('file_requests').select('*').order('created_at', { ascending: false }),
+      supabase.from('pbl_groups').select('*').order('created_at', { ascending: false }),
       supabase.from('profiles').select('id, full_name, role, department, created_at').order('full_name'),
     ]);
     if (docsResult.error || requestsResult.error) { setError(friendlyError()); setLoading(false); return; }
     setDocuments((docsResult.data ?? []) as DocumentRow[]);
     setRequests((requestsResult.data ?? []) as RequestRow[]);
+    setFileRequests((fileReqResult.data ?? []) as FileRequestRow[]);
+    setPblGroups((pblResult.data ?? []) as PblGroup[]);
     if (!peopleResult.error) {
       const peopleData = (peopleResult.data ?? []) as Profile[];
       setPeople(peopleData);

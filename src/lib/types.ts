@@ -1,6 +1,6 @@
 export type Role = 'student' | 'teacher' | 'admin';
 
-export type AppView = 'dashboard' | 'documents' | 'requests' | 'people' | 'users' | 'activity';
+export type AppView = 'dashboard' | 'documents' | 'requests' | 'filerequests' | 'pbl' | 'people' | 'users' | 'activity';
 
 export type DocumentCategory = 'assignment' | 'research_paper' | 'notes' | 'project' | 'other';
 export type DocumentStatus = 'draft' | 'submitted' | 'approved' | 'needs_changes';
@@ -39,6 +39,44 @@ export type RequestRow = {
   details: string;
   priority: string;
   status: string;
+  created_at: string;
+};
+
+export type PblGroup = {
+  id: string;
+  name: string;
+  topic: string;
+  supervisor_id: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type PblMessage = {
+  id: string;
+  group_id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+};
+
+export type FileRequestRow = {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  title: string;
+  category: string;
+  instructions: string;
+  status: string;
+  fulfilled_doc_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DocumentUpdateRow = {
+  id: string;
+  document_id: string;
+  author_id: string;
+  body: string;
   created_at: string;
 };
 

@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, BookOpen, CheckCircle2, ChevronDown, ClipboardList,
-  FileText, FolderOpen, GraduationCap, LayoutDashboard, MoreHorizontal, Plus,
-  Search, Send, ShieldCheck, Upload, Users, X, RotateCcw, Mail, Users as UsersIcon,
+  FileText, FolderOpen, GraduationCap, LayoutDashboard, MessageSquare, MoreHorizontal, Plus,
+  Search, Send, ShieldCheck, Upload, Users, X, RotateCcw, Mail, Users as UsersIcon, MessageCircle, Send as SendIcon,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
-  AppView, categoryLabels, DocumentRow, formatBytes, formatDate, formatDateTime,
-  friendlyError, Profile, RequestRow, Role, roleColors, roleLabels,
+  AppView, categoryLabels, DocumentRow, FileRequestRow, formatBytes, formatDate, formatDateTime,
+  friendlyError, PblGroup, PblMessage, Profile, RequestRow, Role, roleColors, roleLabels,
 } from '@/lib/types';
-import { ReviewModal } from '@/components/Modals';
+import { ReviewModal, UpdatesModal } from '@/components/Modals';
 
 const categoryIcon: Record<string, typeof FileText> = {
   assignment: ClipboardList,
@@ -31,9 +31,10 @@ function EmptyState({ icon: Icon, title, text, action, onClick }: { icon: typeof
 }
 
 export function Dashboard({
-  profile, documents, requests, people, onNavigate, onUpload,
+  profile, documents, requests, people, fileRequests, pblGroups, onNavigate, onUpload,
 }: {
   profile: Profile; documents: DocumentRow[]; requests: RequestRow[]; people: Profile[];
+  fileRequests: FileRequestRow[]; pblGroups: PblGroup[];
   onNavigate: (view: AppView) => void; onUpload: () => void;
 }) {
   const isStudent = profile.role === 'student';
@@ -43,6 +44,9 @@ export function Dashboard({
   const studentCount = people.filter((p) => p.role === 'student').length;
   const teacherCount = people.filter((p) => p.role === 'teacher').length;
   const pendingSubmissions = documents.filter((d) => d.status === 'submitted').length;
+  const myFileRequests = isStudent
+    ? fileRequests.filter((r) => r.student_id === profile.id && r.status === 'open')
+    : fileRequests.filter((r) => r.status === 'open');
 
   const greeting = isStudent
     ? `Welcome back, ${profile.full_name?.split(' ')[0] || 'student'}.`
@@ -153,6 +157,16 @@ export function Dashboard({
             <span><strong>{isStudent ? 'Submit a request' : 'Review requests'}</strong><small>{isStudent ? 'Ask your teacher for help' : 'Check updates from students'}</small></span>
             <ChevronDown size={17} className="rotate-right" />
           </button>
+          <button onClick={() => onNavigate('pbl')}>
+            <span className="quick-icon peach"><MessageCircle size={19} /></span>
+            <span><strong>PBL interaction</strong><small>{pblGroups.length} groups available</small></span>
+            <ChevronDown size={17} className="rotate-right" />
+          </button>
+          <button onClick={() => onNavigate('filerequests')}>
+            <span className="quick-icon blue"><FileText size={19} /></span>
+            <span><strong>{isStudent ? 'File requests from teacher' : 'Request files from students'}</strong><small>{myFileRequests.length} open</small></span>
+            <ChevronDown size={17} className="rotate-right" />
+          </button>
         </div>
       </section>
     </>
@@ -194,6 +208,7 @@ export function Documents({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [reviewDoc, setReviewDoc] = useState<DocumentRow | null>(null);
+  const [updatesDoc, setUpdatesDoc] = useState<DocumentRow | null>(null);
 
   const isStudent = profile.role === 'student';
   const visible = isStudent ? documents.filter((d) => d.owner_id === profile.id) : documents;
@@ -286,6 +301,7 @@ export function Documents({
                 <span className="category-badge">{categoryLabels[doc.category]}</span>
                 <span className={`status-badge status-${doc.status}`}>{doc.status.replace('_', ' ')}</span>
                 <div className="row-actions">
+                  <button className="icon-button" onClick={() => setUpdatesDoc(doc)} title="Updates & discussion"><MessageSquare size={16} /></button>
                   {isStudent && doc.status === 'draft' && (
                     <button className="row-action-btn submit" onClick={() => void submitForReview(doc)} title="Submit for review">Submit</button>
                   )}
@@ -299,10 +315,13 @@ export function Documents({
           })
         )}
       </section>
-      <p className="table-footnote"><ShieldCheck size={14} /> Files are private and access is controlled by your role.</p>
+      <p className="table-footnote"><ShieldCheck size={14} /> Files are private and access is controlled by your role. Research paper updates are visible to both student and teacher.</p>
 
       {reviewDoc && (
         <ReviewModal doc={reviewDoc} onClose={() => setReviewDoc(null)} onSaved={() => { setReviewDoc(null); onRefresh(); }} />
+      )}
+      {updatesDoc && (
+        <UpdatesModal doc={updatesDoc} profile={profile} onClose={() => setUpdatesDoc(null)} onSaved={() => { setUpdatesDoc(null); onRefresh(); }} />
       )}
     </>
   );
@@ -471,6 +490,208 @@ export function UsersView({ users, onRefresh }: { users: Profile[]; onRefresh: (
           </div>
         ))}
       </section>
+    </>
+  );
+}
+
+export function FileRequests({
+  fileRequests, profile, people, documents, onNew, onRefresh, onFulfill,
+}: {
+  fileRequests: FileRequestRow[]; profile: Profile; people: Profile[];
+  documents: DocumentRow[]; onNew: () => void; onRefresh: () => void;
+  onFulfill: (fr: FileRequestRow) => void;
+}) {
+  const isStaff = profile.role !== 'student';
+  const visible = isStaff ? fileRequests : fileRequests.filter((r) => r.student_id === profile.id);
+
+  function personName(id: string) {
+    if (id === profile.id) return 'You';
+    return people.find((p) => p.id === id)?.full_name || 'Department member';
+  }
+
+  function fulfilledDocTitle(id: string | null) {
+    if (!id) return null;
+    return documents.find((d) => d.id === id)?.title || 'Submitted file';
+  }
+
+  async function cancelRequest(id: string) {
+    const { error } = await supabase.from('file_requests').update({ status: 'cancelled' }).eq('id', id);
+    if (!error) onRefresh();
+  }
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <span className="page-kicker">Teacher-initiated file requests</span>
+          <h1>File requests</h1>
+          <p>{isStaff ? 'Ask students to upload specific files or research papers.' : 'Files your teacher has asked you to upload.'}</p>
+        </div>
+        {isStaff && <button className="primary-button" onClick={onNew}><Plus size={18} /> Request a file</button>}
+      </div>
+
+      <section className="panel table-panel">
+        <div className="table-head filerequest-head">
+          <span>Requested file</span>
+          <span>{isStaff ? 'Student' : 'Teacher'}</span>
+          <span>Category</span>
+          <span>Status</span>
+          <span />
+        </div>
+        {visible.length === 0 ? (
+          <EmptyState icon={Send} title="No file requests" text={isStaff ? 'Request a file from a student to get started.' : 'Your teacher has not requested any files yet.'} action={isStaff ? 'Request a file' : undefined} onClick={onNew} />
+        ) : (
+          visible.map((fr) => (
+            <div className="table-row filerequest-row" key={fr.id}>
+              <div className="table-file">
+                <div className="file-icon"><FileText size={17} /></div>
+                <div>
+                  <strong>{fr.title}</strong>
+                  <span>{fr.instructions ? fr.instructions : 'No additional instructions'} · {formatDate(fr.created_at)}</span>
+                </div>
+              </div>
+              <span className="owner-name">{isStaff ? personName(fr.student_id) : personName(fr.teacher_id)}</span>
+              <span className="category-badge">{categoryLabels[fr.category]}</span>
+              <span className={`status-badge status-${fr.status === 'fulfilled' ? 'approved' : fr.status === 'cancelled' ? 'needs_changes' : 'open'}`}>{fr.status}</span>
+              <div className="row-actions">
+                {!isStaff && fr.status === 'open' && (
+                  <button className="row-action-btn submit" onClick={() => onFulfill(fr)}>Upload</button>
+                )}
+                {fr.status === 'fulfilled' && fulfilledDocTitle(fr.fulfilled_doc_id) && (
+                  <span className="fulfilled-doc">{fulfilledDocTitle(fr.fulfilled_doc_id)}</span>
+                )}
+                {isStaff && fr.status === 'open' && (
+                  <button className="row-action-btn resolve" onClick={() => void cancelRequest(fr.id)}>Cancel</button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </section>
+    </>
+  );
+}
+
+export function Pbl({
+  profile, onNew,
+}: {
+  profile: Profile; onNew: () => void;
+}) {
+  const [groups, setGroups] = useState<PblGroup[]>([]);
+  const [activeGroup, setActiveGroup] = useState<PblGroup | null>(null);
+  const [messages, setMessages] = useState<PblMessage[]>([]);
+  const [body, setBody] = useState('');
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
+  const [people, setPeople] = useState<Profile[]>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const isStaff = profile.role !== 'student';
+
+  useEffect(() => {
+    supabase.from('pbl_groups').select('*').order('created_at', { ascending: false }).then(({ data }) => {
+      setGroups(data ?? []);
+    });
+    supabase.from('profiles').select('id, full_name, role, department, created_at').then(({ data }) => {
+      setPeople(data ?? []);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!activeGroup) return;
+    setLoadingMsgs(true);
+    supabase.from('pbl_messages').select('*').eq('group_id', activeGroup.id).order('created_at', { ascending: true }).then(({ data }) => {
+      setMessages(data ?? []);
+      setLoadingMsgs(false);
+    });
+  }, [activeGroup]);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [messages]);
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!body.trim() || !activeGroup) return;
+    const { data } = await supabase.from('pbl_messages').insert({
+      group_id: activeGroup.id,
+      sender_id: profile.id,
+      body: body.trim(),
+    }).select().maybeSingle();
+    if (data) { setMessages([...messages, data as PblMessage]); setBody(''); }
+  }
+
+  function senderName(id: string) {
+    if (id === profile.id) return 'You';
+    return people.find((p) => p.id === id)?.full_name || 'Member';
+  }
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <span className="page-kicker">Project-based learning</span>
+          <h1>PBL interaction</h1>
+          <p>Collaborate on projects with students and teachers in shared group spaces.</p>
+        </div>
+        {isStaff && <button className="primary-button" onClick={onNew}><Plus size={18} /> Create group</button>}
+      </div>
+
+      <div className="pbl-layout">
+        <aside className="pbl-sidebar">
+          <div className="pbl-sidebar-head"><span>Groups</span><b>{groups.length}</b></div>
+          {groups.length === 0 ? (
+            <div className="pbl-empty">
+              <MessageCircle size={22} />
+              <p>{isStaff ? 'Create the first PBL group.' : 'No PBL groups yet. Ask your teacher to create one.'}</p>
+            </div>
+          ) : (
+            groups.map((g) => (
+              <button key={g.id} className={activeGroup?.id === g.id ? 'pbl-group-item active' : 'pbl-group-item'} onClick={() => setActiveGroup(g)}>
+                <div className="pbl-group-icon"><Users size={16} /></div>
+                <div>
+                  <strong>{g.name}</strong>
+                  <small>{g.topic || 'No topic set'}</small>
+                </div>
+              </button>
+            ))
+          )}
+        </aside>
+
+        <section className="pbl-chat-panel">
+          {!activeGroup ? (
+            <div className="pbl-no-chat">
+              <MessageCircle size={32} />
+              <strong>Select a group to start chatting</strong>
+              <p>PBL groups let students and teachers discuss projects and share progress.</p>
+            </div>
+          ) : (
+            <>
+              <div className="pbl-chat-head">
+                <div>
+                  <strong>{activeGroup.name}</strong>
+                  <span>{activeGroup.topic}</span>
+                </div>
+              </div>
+              <div className="pbl-messages" ref={scrollRef}>
+                {loadingMsgs && <div className="pbl-msg-empty">Loading messages...</div>}
+                {!loadingMsgs && messages.length === 0 && <div className="pbl-msg-empty"><MessageSquare size={22} /> No messages yet. Say hello!</div>}
+                {messages.map((m) => (
+                  <div key={m.id} className={`pbl-msg ${m.sender_id === profile.id ? 'own' : ''}`}>
+                    <div className="pbl-msg-avatar">{senderName(m.sender_id).slice(0, 2).toUpperCase()}</div>
+                    <div className="pbl-msg-body">
+                      <div className="pbl-msg-meta"><strong>{senderName(m.sender_id)}</strong><small>{formatDateTime(m.created_at)}</small></div>
+                      <p>{m.body}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <form className="pbl-compose" onSubmit={send}>
+                <input value={body} onChange={(e) => setBody(e.target.value)} placeholder="Type a message..." />
+                <button className="primary-button" disabled={!body.trim()}><SendIcon size={15} /></button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
     </>
   );
 }
