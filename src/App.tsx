@@ -38,6 +38,7 @@ function App() {
   const [showRequest, setShowRequest] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showFileRequest, setShowFileRequest] = useState(false);
+  const [fulfillTarget, setFulfillTarget] = useState<FileRequestRow | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
 
   useEffect(() => {
@@ -139,17 +140,35 @@ function App() {
 
         <main className="workspace-main">
           {error && <div className="error-banner">{error}<button onClick={() => setError('')}><X size={15} /></button></div>}
-          {view === 'dashboard' && <Dashboard profile={profile} documents={documents} requests={requests} people={people} onNavigate={setView} onUpload={() => setShowUpload(true)} />}
+          {view === 'dashboard' && <Dashboard profile={profile} documents={documents} requests={requests} people={people} fileRequests={fileRequests} pblGroups={pblGroups} onNavigate={setView} onUpload={() => setShowUpload(true)} />}
           {view === 'documents' && <Documents documents={documents} profile={profile} people={people} onUpload={() => setShowUpload(true)} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
           {view === 'requests' && <Requests requests={requests} documents={documents} profile={profile} onNew={() => setShowRequest(true)} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
+          {view === 'filerequests' && <FileRequests fileRequests={fileRequests} profile={profile} people={people} documents={documents} onNew={() => setShowFileRequest(true)} onRefresh={() => void loadWorkspace(profile.id, profile.email)} onFulfill={(fr) => setFulfillTarget(fr)} />}
+          {view === 'pbl' && <Pbl profile={profile} onNew={() => setShowCreateGroup(true)} />}
           {view === 'people' && <People people={people} profile={profile} />}
           {view === 'users' && profile.role === 'admin' && <UsersView users={users} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
           {view === 'activity' && profile.role === 'admin' && <ActivityView />}
         </main>
       </div>
 
-      {showUpload && <UploadModal userId={profile.id} onClose={() => setShowUpload(false)} onSaved={() => { setShowUpload(false); void loadWorkspace(profile.id, profile.email); }} />}
+      {(showUpload || fulfillTarget) && (
+        <UploadModal
+          userId={profile.id}
+          subtitle={fulfillTarget ? `Fulfills: ${fulfillTarget.title}` : undefined}
+          onClose={() => { setShowUpload(false); setFulfillTarget(null); }}
+          onSaved={async (docId?: string) => {
+            setShowUpload(false);
+            if (fulfillTarget && docId) {
+              await supabase.from('file_requests').update({ status: 'fulfilled', fulfilled_doc_id: docId, updated_at: new Date().toISOString() }).eq('id', fulfillTarget.id);
+              setFulfillTarget(null);
+            }
+            void loadWorkspace(profile.id, profile.email);
+          }}
+        />
+      )}
       {showRequest && <RequestModal userId={profile.id} email={profile.email || ''} documents={documents} onClose={() => setShowRequest(false)} onSaved={() => { setShowRequest(false); void loadWorkspace(profile.id, profile.email); }} />}
+      {showCreateGroup && <CreateGroupModal profile={profile} onClose={() => setShowCreateGroup(false)} onSaved={() => { setShowCreateGroup(false); void loadWorkspace(profile.id, profile.email); }} />}
+      {showFileRequest && <FileRequestModal profile={profile} students={people} onClose={() => setShowFileRequest(false)} onSaved={() => { setShowFileRequest(false); void loadWorkspace(profile.id, profile.email); }} />}
     </div>
   );
 }

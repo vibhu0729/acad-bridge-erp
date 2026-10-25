@@ -22,7 +22,7 @@ export function Modal({ title, subtitle, onClose, children }: { title: string; s
   );
 }
 
-export function UploadModal({ userId, onClose, onSaved }: { userId: string; onClose: () => void; onSaved: () => void }) {
+export function UploadModal({ userId, subtitle, onClose, onSaved }: { userId: string; subtitle?: string; onClose: () => void; onSaved: (docId?: string) => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('assignment');
@@ -51,11 +51,11 @@ export function UploadModal({ userId, onClose, onSaved }: { userId: string; onCl
       setError('The file could not be saved.');
       setBusy(false); return;
     }
-    onSaved();
+    onSaved(result.data.id);
   }
 
   return (
-    <Modal title="Upload academic file" subtitle="Add to workspace" onClose={onClose}>
+    <Modal title="Upload academic file" subtitle={subtitle || 'Add to workspace'} onClose={onClose}>
       <form className="modal-form" onSubmit={submit}>
         <label>File<input required type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
         {file && <div className="selected-file"><FileText size={16} /> {file.name}<span>{formatBytes(file.size)}</span></div>}
