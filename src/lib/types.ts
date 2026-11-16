@@ -1,6 +1,6 @@
 export type Role = 'student' | 'teacher' | 'admin';
 
-export type AppView = 'dashboard' | 'documents' | 'requests' | 'filerequests' | 'pbl' | 'people' | 'users' | 'activity';
+export type AppView = 'dashboard' | 'documents' | 'requests' | 'filerequests' | 'pbl' | 'people' | 'users' | 'activity' | 'lab';
 
 export type DocumentCategory = 'assignment' | 'research_paper' | 'notes' | 'project' | 'other';
 export type DocumentStatus = 'draft' | 'submitted' | 'approved' | 'needs_changes';

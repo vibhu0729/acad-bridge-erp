@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
-  Activity, BookOpen, ChevronDown, FileText, GraduationCap, LayoutDashboard,
+  Activity, BookOpen, ChevronDown, Cpu, FileText, GraduationCap, LayoutDashboard,
   LogOut, Menu, MessageCircle, Search, Send, FolderOpen, Settings, ShieldCheck,
   Users, X,
 } from 'lucide-react';
@@ -12,6 +12,7 @@ import { UploadModal, RequestModal, CreateGroupModal, FileRequestModal } from '@
 import {
   ActivityView, Dashboard, Documents, FileRequests, Pbl, People, Requests, UsersView,
 } from '@/components/Views';
+import { SystemLab } from '@/components/SystemLab';
 
 const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -20,6 +21,7 @@ const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'filerequests', label: 'File requests', icon: FileText },
   { id: 'pbl', label: 'PBL interaction', icon: MessageCircle },
   { id: 'people', label: 'People', icon: Users },
+  { id: 'lab', label: 'System Lab', icon: Cpu },
 ];
 
 function App() {
@@ -146,6 +148,7 @@ function App() {
           {view === 'filerequests' && <FileRequests fileRequests={fileRequests} profile={profile} people={people} documents={documents} onNew={() => setShowFileRequest(true)} onRefresh={() => void loadWorkspace(profile.id, profile.email)} onFulfill={(fr) => setFulfillTarget(fr)} />}
           {view === 'pbl' && <Pbl profile={profile} onNew={() => setShowCreateGroup(true)} />}
           {view === 'people' && <People people={people} profile={profile} />}
+          {view === 'lab' && <SystemLab profile={profile} documents={documents} requests={requests} fileRequests={fileRequests} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
           {view === 'users' && profile.role === 'admin' && <UsersView users={users} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
           {view === 'activity' && profile.role === 'admin' && <ActivityView />}
         </main>
