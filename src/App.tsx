@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import {
   Activity, BookOpen, ChevronDown, Cpu, FileText, GraduationCap, LayoutDashboard,
   LogOut, Menu, MessageCircle, Search, Send, FolderOpen, Settings, ShieldCheck,
-  Users, X,
+  Users, X, CalendarDays,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
@@ -13,6 +13,7 @@ import {
   ActivityView, Dashboard, Documents, FileRequests, Pbl, People, Requests, UsersView,
 } from '@/components/Views';
 import { SystemLab } from '@/components/SystemLab';
+import { Timetable } from '@/components/Timetable';
 
 const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -22,6 +23,7 @@ const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'pbl', label: 'PBL interaction', icon: MessageCircle },
   { id: 'people', label: 'People', icon: Users },
   { id: 'lab', label: 'System Lab', icon: Cpu },
+  { id: 'timetable', label: 'Timetable', icon: CalendarDays },
 ];
 
 function App() {
@@ -42,6 +44,7 @@ function App() {
   const [showFileRequest, setShowFileRequest] = useState(false);
   const [fulfillTarget, setFulfillTarget] = useState<FileRequestRow | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
+  const [toast, setToast] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -93,9 +96,10 @@ function App() {
 
   const pendingRequests = requests.filter((item) => item.status !== 'resolved').length;
   const isStaff = profile.role !== 'student';
-  const visibleNav = isStaff
-    ? [...navItems, ...(profile.role === 'admin' ? [{ id: 'users' as AppView, label: 'User management', icon: Users }, { id: 'activity' as AppView, label: 'Audit activity', icon: Activity }] : [])]
-    : navItems;
+  const visibleNav = [
+    ...navItems,
+    ...(profile.role === 'admin' ? [{ id: 'users' as AppView, label: 'User management', icon: Users }, { id: 'activity' as AppView, label: 'Audit activity', icon: Activity }] : []),
+  ];
 
   return (
     <div className="erp-shell">
@@ -142,6 +146,7 @@ function App() {
 
         <main className="workspace-main">
           {error && <div className="error-banner">{error}<button onClick={() => setError('')}><X size={15} /></button></div>}
+          {toast && <div className="tt-toast">{toast}<button onClick={() => setToast('')}><X size={15} /></button></div>}
           {view === 'dashboard' && <Dashboard profile={profile} documents={documents} requests={requests} people={people} fileRequests={fileRequests} pblGroups={pblGroups} onNavigate={setView} onUpload={() => setShowUpload(true)} />}
           {view === 'documents' && <Documents documents={documents} profile={profile} people={people} onUpload={() => setShowUpload(true)} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
           {view === 'requests' && <Requests requests={requests} documents={documents} profile={profile} onNew={() => setShowRequest(true)} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
@@ -149,6 +154,7 @@ function App() {
           {view === 'pbl' && <Pbl profile={profile} onNew={() => setShowCreateGroup(true)} />}
           {view === 'people' && <People people={people} profile={profile} />}
           {view === 'lab' && <SystemLab profile={profile} documents={documents} requests={requests} fileRequests={fileRequests} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
+          {view === 'timetable' && <Timetable profile={profile} people={people} onToast={(msg) => setToast(msg)} />}
           {view === 'users' && profile.role === 'admin' && <UsersView users={users} onRefresh={() => void loadWorkspace(profile.id, profile.email)} />}
           {view === 'activity' && profile.role === 'admin' && <ActivityView />}
         </main>
