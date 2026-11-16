@@ -80,7 +80,7 @@ function App() {
       supabase.from('document_requests').select('*').order('created_at', { ascending: false }),
       supabase.from('file_requests').select('*').order('created_at', { ascending: false }),
       supabase.from('pbl_groups').select('*').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id, full_name, role, department, created_at').order('full_name'),
+      supabase.from('profiles').select('id, full_name, role, department, created_at, approval').order('full_name'),
     ]);
     if (docsResult.error || requestsResult.error) { setError(friendlyError()); setLoading(false); return; }
     setDocuments((docsResult.data ?? []) as DocumentRow[]);
