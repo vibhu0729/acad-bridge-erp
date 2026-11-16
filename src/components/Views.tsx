@@ -455,10 +455,28 @@ export function People({ people, profile }: { people: Profile[]; profile: Profil
 }
 
 export function UsersView({ users, onRefresh }: { users: Profile[]; onRefresh: () => void }) {
+  const [approving, setApproving] = useState<string | null>(null);
+  const [roleChoice, setRoleChoice] = useState<Record<string, Role>>({});
+
   async function changeRole(user: Profile, role: Role) {
     const { error } = await supabase.rpc('set_profile_role', { p_user_id: user.id, p_role: role });
     if (!error) onRefresh();
   }
+
+  async function setApproval(user: Profile, approval: 'approved' | 'denied') {
+    setApproving(user.id);
+    const { error } = await supabase.rpc('set_user_approval', {
+      p_user_id: user.id,
+      p_approval: approval,
+      p_role: approval === 'approved' ? (roleChoice[user.id] ?? user.role) : null,
+    });
+    setApproving(null);
+    if (error) return;
+    onRefresh();
+  }
+
+  const pending = users.filter((u) => u.approval === 'pending');
+
   return (
     <>
       <div className="page-heading">
@@ -469,6 +487,39 @@ export function UsersView({ users, onRefresh }: { users: Profile[]; onRefresh: (
         </div>
         <div className="admin-count"><Users size={17} /> {users.length} accounts</div>
       </div>
+
+      {pending.length > 0 && (
+        <section className="panel approval-panel">
+          <div className="approval-panel-head">
+            <div>
+              <span className="panel-kicker">Needs your decision</span>
+              <h2>Pending access requests <b className="nav-count">{pending.length}</b></h2>
+            </div>
+          </div>
+          {pending.map((user) => (
+            <div className="approval-row" key={user.id}>
+              <div className="avatar user-avatar">{(user.full_name || 'NA').slice(0, 2).toUpperCase()}</div>
+              <div className="approval-info">
+                <strong>{user.full_name || 'Unnamed user'}</strong>
+                <span>Requested role: <b className="approval-role">{roleLabels[user.role]}</b></span>
+              </div>
+              <select
+                className="role-select role-student"
+                value={roleChoice[user.id] ?? user.role}
+                onChange={(e) => setRoleChoice((prev) => ({ ...prev, [user.id]: e.target.value as Role }))}
+              >
+                <option value="student">Student</option>
+                <option value="teacher">Teacher</option>
+              </select>
+              <div className="approval-actions">
+                <button className="row-action-btn resolve" disabled={approving === user.id} onClick={() => void setApproval(user, 'approved')}>Approve</button>
+                <button className="row-action-btn review" disabled={approving === user.id} onClick={() => void setApproval(user, 'denied')}>Deny</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section className="panel table-panel">
         <div className="table-head user-head">
           <span>User</span><span>Department</span><span>Role</span><span>Joined</span><span />

@@ -12,6 +12,7 @@ export type Profile = {
   department: string;
   email?: string;
   created_at?: string;
+  approval?: 'pending' | 'approved' | 'denied';
 };
 
 export type DocumentRow = {

@@ -63,9 +63,15 @@ function App() {
     void loadWorkspace(session.user.id, session.user.email);
   }, [session]);
 
+  useEffect(() => {
+    if (profile?.approval !== 'pending' || !session) return;
+    const timer = window.setInterval(() => void loadWorkspace(session.user.id, session.user.email), 15_000);
+    return () => window.clearInterval(timer);
+  }, [profile?.approval, session]);
+
   async function loadWorkspace(userId: string, userEmail?: string) {
     setLoading(true); setError('');
-    const profileResult = await supabase.from('profiles').select('id, full_name, role, department, created_at').eq('id', userId).maybeSingle();
+    const profileResult = await supabase.from('profiles').select('id, full_name, role, department, created_at, approval').eq('id', userId).maybeSingle();
     if (profileResult.error || !profileResult.data) { setError(friendlyError()); setLoading(false); return; }
     const nextProfile = { ...profileResult.data, email: userEmail } as Profile;
     setProfile(nextProfile);
@@ -93,6 +99,8 @@ function App() {
 
   if (loading && !profile) return <div className="loading-screen"><div className="logo-mark"><GraduationCap size={20} /></div><span>Loading Acad Bridge...</span></div>;
   if (!session || !profile) return <AuthScreen />;
+  if (profile.approval === 'pending') return <ApprovalScreen kind="pending" name={profile.full_name} onSignOut={signOut} />;
+  if (profile.approval === 'denied') return <ApprovalScreen kind="denied" name={profile.full_name} onSignOut={signOut} />;
 
   const pendingRequests = requests.filter((item) => item.status !== 'resolved').length;
   const isStaff = profile.role !== 'student';
@@ -200,7 +208,7 @@ function AuthScreen() {
     if (result.error) {
       setMessage('We could not complete that request. Check your details and try again.');
     } else if (mode === 'signup') {
-      setMessage('Your account is ready. You can now sign in.');
+      setMessage('Your account request was sent. An administrator will review it shortly.');
       setMode('signin');
     }
     setBusy(false);
@@ -246,9 +254,42 @@ function AuthScreen() {
             {message && <div className="auth-message">{message}</div>}
             <button className="primary-button auth-submit" disabled={busy}>{busy ? 'Please wait...' : mode === 'signin' ? 'Sign in' : 'Create account'} <ChevronDown size={16} className="rotate-right" /></button>
           </form>
+          {mode === 'signup' && <p className="auth-approval-note">New accounts are reviewed by an administrator before gaining workspace access.</p>}
           <button className="auth-switch" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setMessage(''); }}>
             {mode === 'signin' ? 'New to Acad Bridge? Create an account' : 'Already have an account? Sign in'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ApprovalScreen({ kind, name, onSignOut }: { kind: 'pending' | 'denied'; name: string; onSignOut: () => void }) {
+  return (
+    <div className="auth-shell">
+      <div className="auth-visual">
+        <div className="auth-brand"><span className="logo-mark"><GraduationCap size={20} /></span><strong>acad<span>bridge</span></strong></div>
+        <div className="auth-visual-copy">
+          <span className="eyebrow"><span className="eyebrow-dot" /> Account under review</span>
+          <h1>{kind === 'pending' ? <em>Almost there.</em> : 'Access denied.'}</h1>
+          <p>{kind === 'pending'
+            ? 'Your account request has been sent to the administrator. You will get workspace access once it is approved.'
+            : 'The administrator has not granted your account access to this workspace. Please contact them if you believe this is a mistake.'}</p>
+        </div>
+        <div className="auth-visual-footer"><span>OSDBMS-V-2026-T062</span><span>Graphic Era · Dehradun</span></div>
+      </div>
+      <div className="auth-panel">
+        <div className="auth-panel-inner">
+          <span className="auth-kicker">{kind === 'pending' ? 'Waiting for approval' : 'Request denied'}</span>
+          <h2>{kind === 'pending' ? `Hello, ${name || 'there'}!` : 'Hello.'}</h2>
+          <p className="auth-subtitle">{kind === 'pending'
+            ? 'Your sign-up was successful. An administrator checks every new account before it can use the workspace.'
+            : 'You can still sign out below, or contact the administrator to review this decision.'}</p>
+          <div className={`approval-state ${kind}`}>
+            <ShieldCheck size={18} />
+            <span>{kind === 'pending' ? 'Approval pending — we will check this page again automatically.' : 'This account has been denied access.'}</span>
+          </div>
+          <button className="secondary-button approval-signout" onClick={onSignOut}><LogOut size={15} /> Sign out</button>
         </div>
       </div>
     </div>
